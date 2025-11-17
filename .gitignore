@@ -1,0 +1,15 @@
+# Build
+build/
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+
+# Logs e temporários
+*.log
+*.d
+*.exe
+*.lst
+*.out
+*.tmp
