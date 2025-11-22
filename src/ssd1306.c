@@ -304,3 +304,143 @@ void ssd1306_show(ssd1306_t *p) {
 
     fancy_write(p->i2c_i, p->address, p->buffer-1, p->bufsize+1, "ssd1306_show");
 }
+
+
+
+
+/*
+#include <stdio.h>
+#include "pico/stdlib.h"
+#include "hardware/i2c.h"
+#include "hardware/pwm.h"
+
+#include "FreeRTOS.h"
+#include "task.h"
+#include "queue.h"
+
+// -------------------- DEFINES --------------------
+#define I2C_PORT i2c1
+#define SDA_PIN 2
+#define SCL_PIN 3
+
+#define SERVO_PIN 21
+
+#define PWM_FREQ 50
+#define WRAP (125000000 / PWM_FREQ)  // 50 Hz
+
+#define AHT10_ADDR 0x38
+
+// Fila para passar a velocidade entre as tasks
+QueueHandle_t fila_velocidade;
+
+// -------------------- Funções PWM --------------------
+uint16_t us_to_duty(uint16_t us) {
+    return (uint16_t)((us * WRAP) / 20000); // 20 ms
+}
+
+void mover_servo(float v) {
+    if (v > 1.0f) v = 1.0f;
+    if (v < -1.0f) v = -1.0f;
+
+    float us = 1500 + 500 * v; // 1500us = centro
+    uint16_t duty = us_to_duty((uint16_t)us);
+
+    uint slice = pwm_gpio_to_slice_num(SERVO_PIN);
+    pwm_set_chan_level(slice, pwm_gpio_to_channel(SERVO_PIN), duty);
+}
+
+// -------------------- Funções AHT10 --------------------
+bool aht10_init(i2c_inst_t *i2c) {
+    uint8_t cmd[3] = {0xE1, 0x08, 0x00}; // Inicialização
+    if (i2c_write_blocking(i2c, AHT10_ADDR, cmd, 3, false) < 0) return false;
+    sleep_ms(40);
+    return true;
+}
+
+bool aht10_read(i2c_inst_t *i2c, float *temperature, float *humidity) {
+    uint8_t cmd = 0xAC;  // Trigger measurement
+    uint8_t data[6];
+
+    if (i2c_write_blocking(i2c, AHT10_ADDR, &cmd, 1, true) < 0) return false;
+    sleep_ms(80);
+
+    if (i2c_read_blocking(i2c, AHT10_ADDR, data, 6, false) != 6) return false;
+
+    // Calcular umidade (%)
+    uint32_t hum_raw = ((uint32_t)data[1] << 12) | ((uint32_t)data[2] << 4) | ((data[3] >> 4) & 0x0F);
+    *humidity = ((float)hum_raw * 100.0f) / 1048576.0f;
+
+    // Calcular temperatura (°C)
+    uint32_t temp_raw = (((uint32_t)(data[3] & 0x0F) << 16) | ((uint32_t)data[4] << 8) | (uint32_t)data[5]);
+    *temperature = ((float)temp_raw * 200.0f) / 1048576.0f - 50.0f;
+
+    return true;
+}
+
+// -------------------- TASKS --------------------
+void TaskSensor(void *params) {
+    float temp = 0, hum = 0;
+
+    if (!aht10_init(I2C_PORT)) {
+        printf("Erro ao inicializar AHT10!\n");
+        while (true) vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+
+    while (true) {
+        if (aht10_read(I2C_PORT, &temp, &hum)) {
+            float velocidade = (temp - 25.0f) / 5.0f;
+            if (velocidade > 1) velocidade = 1;
+            if (velocidade < -1) velocidade = -1;
+
+            printf("[Sensor] Temp = %.2f ºC | Umid = %.2f %% | Vel = %.2f\n", temp, hum, velocidade);
+
+            xQueueSend(fila_velocidade, &velocidade, 0);
+        }
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
+}
+
+void TaskServo(void *params) {
+    float velocidade = 0;
+
+    while (true) {
+        if (xQueueReceive(fila_velocidade, &velocidade, portMAX_DELAY)) {
+            mover_servo(velocidade);
+            printf("[Servo] Velocidade aplicada = %.2f\n", velocidade);
+        }
+    }
+}
+
+// -------------------- MAIN --------------------
+int main() {
+    stdio_init_all();
+
+    // --------- I2C ----------
+    i2c_init(I2C_PORT, 100000);
+    gpio_set_function(SDA_PIN, GPIO_FUNC_I2C);
+    gpio_set_function(SCL_PIN, GPIO_FUNC_I2C);
+    gpio_pull_up(SDA_PIN);
+    gpio_pull_up(SCL_PIN);
+
+    // --------- PWM do servo ----------
+    gpio_set_function(SERVO_PIN, GPIO_FUNC_PWM);
+    uint slice = pwm_gpio_to_slice_num(SERVO_PIN);
+    pwm_set_wrap(slice, WRAP);
+    pwm_set_clkdiv(slice, 1.0f);
+    pwm_set_enabled(slice, true);
+    mover_servo(0.0f); // posição neutra
+
+    // --------- Criar fila ----------
+    fila_velocidade = xQueueCreate(5, sizeof(float));
+
+    // --------- Criar tasks ----------
+    xTaskCreate(TaskSensor, "Sensor", 1024, NULL, 2, NULL);
+    xTaskCreate(TaskServo, "Servo", 1024, NULL, 2, NULL);
+
+    // --------- Iniciar RTOS ----------
+    vTaskStartScheduler();
+
+    while (true) {} // Nunca deve chegar aqui
+}
+
+*/
